@@ -15,6 +15,8 @@ This document contains all the environment variables which are available for thi
 | `POSTAL_DEFAULT_SPAM_FAILURE_THRESHOLD` | Integer | The default threshold at which a message should be treated as spam failure | 20 |
 | `POSTAL_USE_LOCAL_NS_FOR_DOMAIN_VERIFICATION` | Boolean | Domain verification and checking usually checks with a domain's nameserver. Enable this to check with the server's local nameservers. | false |
 | `POSTAL_USE_RESENT_SENDER_HEADER` | Boolean | Append a Resend-Sender header to all outgoing e-mails | true |
+| `POSTAL_USE_PLATFORM_DKIM_SIGNATURE` | Boolean | Add a second DKIM signature under a platform-controlled domain, for operator-level sending reputation independent of individual customer domains | false |
+| `POSTAL_PLATFORM_DKIM_DOMAIN` | String | The domain name (must exist as a verified Postal domain) used for the platform-level DKIM signature when use_platform_dkim_signature is enabled |  |
 | `POSTAL_SIGNING_KEY_PATH` | String | Path to the private key used for signing | $config-file-root/signing.key |
 | `POSTAL_SMTP_RELAYS` | Array of strings | An array of SMTP relays in the format of smtp://host:port | [] |
 | `POSTAL_TRUSTED_PROXIES` | Array of strings | An array of IP addresses to trust for proxying requests to Postal (in addition to localhost addresses) | [] |

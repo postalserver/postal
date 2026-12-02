@@ -23,6 +23,10 @@ postal:
   use_local_ns_for_domain_verification: false
   # Append a Resend-Sender header to all outgoing e-mails
   use_resent_sender_header: true
+  # Add a second DKIM signature under a platform-controlled domain, for operator-level sending reputation independent of individual customer domains
+  use_platform_dkim_signature: false
+  # The domain name (must exist as a verified Postal domain) used for the platform-level DKIM signature when use_platform_dkim_signature is enabled
+  platform_dkim_domain:
   # Path to the private key used for signing
   signing_key_path: $config-file-root/signing.key
   # An array of SMTP relays in the format of smtp://host:port

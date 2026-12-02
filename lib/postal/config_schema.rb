@@ -66,6 +66,16 @@ module Postal
         default true
       end
 
+      boolean :use_platform_dkim_signature do
+        description "Add a second DKIM signature under a platform-controlled domain, for operator-level sending reputation independent of individual customer domains"
+        default false
+      end
+
+      string :platform_dkim_domain do
+        description "The domain name (must exist as a verified Postal domain) used for the platform-level DKIM signature when use_platform_dkim_signature is enabled"
+        default nil
+      end
+
       string :signing_key_path do
         description "Path to the private key used for signing"
         default "$config-file-root/signing.key"
