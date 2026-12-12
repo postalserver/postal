@@ -25,6 +25,7 @@ class SMTPSender < BaseSender
   end
 
   def start
+    @dns_failure = nil
     servers = @servers || self.class.smtp_relays || resolve_mx_records_for_domain || []
 
     servers.each do |server|
@@ -38,6 +39,8 @@ class SMTPSender < BaseSender
   end
 
   def send_message(message)
+    return @dns_failure if @dns_failure
+
     # If we don't have a current endpoint than we should raise an error.
     if @current_endpoint.nil?
       return create_result("SoftFail") do |r|
@@ -158,14 +161,55 @@ class SMTPSender < BaseSender
     message.rcpt_to
   end
 
-  # Return an array of server hostnames which should receive this message
-  #
-  # @return [Array<String>]
+  # Only a successful, empty MX lookup permits fallback to the domain itself
+  # (RFC 5321 section 5.1). A single MX 0 . explicitly refuses mail (RFC 7505).
+  # @return [Array<SMTPClient::Server>]
   def resolve_mx_records_for_domain
-    hostnames = DNSResolver.local.mx(@domain, raise_timeout_errors: true).map(&:last)
-    return [SMTPClient::Server.new(@domain)] if hostnames.empty?
+    records = DNSResolver.local.mx(@domain, strict: true)
+    return implicit_mx if records.empty?
 
+    hostnames = records.map(&:last).reject { |host| host.empty? || host == "." }
+    if hostnames.empty?
+      return dns_failure("Domain publishes a Null MX (RFC 7505)") if records.one? && records.first.first.zero?
+
+      return dns_failure("No usable MX records")
+    end
     hostnames.map { |hostname| SMTPClient::Server.new(hostname) }
+  rescue DNSResolver::NXDomain
+    dns_failure("Domain does not exist (NXDOMAIN)")
+  rescue DNSResolver::TemporaryError, Resolv::ResolvError => e
+    dns_failure(e.message, temporary: true)
+  end
+
+  # Use either address family if available. Only fail permanently if both
+  # lookups completed and neither returned an address.
+  def implicit_mx
+    error = nil
+    addresses = [:aaaa, :a].flat_map do |type|
+      DNSResolver.local.public_send(type, @domain, strict: true)
+    rescue DNSResolver::NXDomain
+      # A negative response for one family must not hide a usable address.
+      []
+    rescue DNSResolver::TemporaryError, Resolv::ResolvError => e
+      error = e
+      []
+    end
+    return [SMTPClient::Server.new(@domain, addresses: addresses)] if addresses.any?
+    raise error if error
+
+    dns_failure("No MX, A or AAAA records")
+  end
+
+  def dns_failure(reason, temporary: false)
+    @dns_failure = create_result(temporary ? "SoftFail" : "HardFail") do |r|
+      r.details = "DNS lookup for #{@domain} failed. #{reason}"
+      r.output = reason
+      if temporary
+        r.retry = true
+        r.connect_error = true
+      end
+    end
+    []
   end
 
   # Attempt to begin an SMTP sesssion for the given endpoint. If successful, this endpoint

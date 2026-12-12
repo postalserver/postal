@@ -7,6 +7,12 @@ class DNSResolver
   class LocalResolversUnavailableError < StandardError
   end
 
+  class NXDomain < StandardError
+  end
+
+  class TemporaryError < StandardError
+  end
+
   attr_reader :nameservers
   attr_reader :timeout
 
@@ -108,9 +114,9 @@ class DNSResolver
 
   private
 
-  def dns(raise_timeout_errors: false)
-    Resolv::DNS.open(nameserver: @nameservers,
-                     raise_timeout_errors: raise_timeout_errors) do |dns|
+  def dns(raise_timeout_errors: false, strict: false)
+    resolver = strict ? DeliveryDNS : Resolv::DNS
+    resolver.open(nameserver: @nameservers, raise_timeout_errors: strict || raise_timeout_errors) do |dns|
       dns.timeouts = [
         Postal::Config.dns.timeout,
         Postal::Config.dns.timeout / 2,
@@ -120,9 +126,10 @@ class DNSResolver
     end
   end
 
-  def get_resources(name, type, **options)
+  def get_resources(name, type, strict: false, **options)
     encoded_name = DomainName::Punycode.encode_hostname(name)
-    dns(**options) do |dns|
+    encoded_name = "#{encoded_name.delete_suffix('.')}." if strict
+    dns(strict: strict, **options) do |dns|
       dns.getresources(encoded_name, type)
     end
   end
