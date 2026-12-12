@@ -24,4 +24,14 @@ RSpec.describe User do
       expect(auth_user).to eq user
     end
   end
+
+  describe "#begin_password_reset" do
+    it "e-mails a link with the stored reset token" do
+      user = create(:user)
+      user.begin_password_reset
+
+      token = ActionMailer::Base.deliveries.last.body.to_s[/\/login\/reset\/(\S+)/, 1]
+      expect(User.where(password_reset_token: token).first).to eq user
+    end
+  end
 end
