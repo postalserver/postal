@@ -48,6 +48,9 @@ class Domain < ApplicationRecord
 
   VERIFICATION_EMAIL_ALIASES = %w[webmaster postmaster admin administrator hostmaster].freeze
   VERIFICATION_METHODS = %w[DNS Email].freeze
+  # The characters used in codes sent by e-mail. These leave out any which are
+  # easily confused when a code is read out or typed in by hand.
+  VERIFICATION_CODE_CHARACTERS = %w[A B C D E F G H J K M N P Q R S T U V W X Y Z 2 3 4 5 6 7 8 9].freeze
 
   belongs_to :server, optional: true
   belongs_to :owner, optional: true, polymorphic: true
@@ -202,6 +205,31 @@ class Domain < ApplicationRecord
     "#{Postal::Config.dns.domain_verify_prefix} #{verification_token}"
   end
 
+  # Generate a new code to be sent by e-mail to verify this domain. Any code
+  # which was sent previously stops working.
+  def generate_email_verification_token!
+    self.verification_token = generate_email_verification_token
+    save!
+  end
+
+  # Verify the domain if the given code is the one which was sent by e-mail.
+  # There is no limit on how many codes can be tried, the code has to be long
+  # enough that trying them is not a way to find it.
+  #
+  # @param code [String]
+  # @return [Boolean]
+  def verify_with_email(code)
+    return false unless verification_method == "Email"
+
+    expected = normalize_verification_code(verification_token)
+    given = normalize_verification_code(code)
+    return false if expected.blank? || given.blank?
+    return false unless ActiveSupport::SecurityUtils.secure_compare(given, expected)
+
+    self.verified_at = Time.now
+    save
+  end
+
   def verify_with_dns
     return false unless verification_method == "DNS"
 
@@ -247,13 +275,21 @@ class Domain < ApplicationRecord
     end
   end
 
+  def generate_email_verification_token
+    SecureRandom.alphanumeric(12, chars: VERIFICATION_CODE_CHARACTERS).scan(/.{4}/).join("-")
+  end
+
+  def normalize_verification_code(code)
+    code.to_s.upcase.gsub(/[^A-Z0-9]/, "")
+  end
+
   def update_verification_token_on_method_change
     return unless verification_method_changed?
 
     if verification_method == "DNS"
       self.verification_token = SecureRandom.alphanumeric(32)
     elsif verification_method == "Email"
-      self.verification_token = rand(999_999).to_s.ljust(6, "0")
+      self.verification_token = generate_email_verification_token
     else
       self.verification_token = nil
     end

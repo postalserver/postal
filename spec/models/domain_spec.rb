@@ -88,7 +88,7 @@ describe Domain do
 
       it "generates a DNS suitable verification token" do
         domain.verification_method = "DNS"
-        expect { domain.save }.to change { domain.verification_token }.from(match(/\A\d{6}\z/)).to(match(/\A[A-Za-z0-9+]{32}\z/))
+        expect { domain.save }.to change { domain.verification_token }.from(match(/\A[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}\z/)).to(match(/\A[A-Za-z0-9+]{32}\z/))
       end
     end
 
@@ -97,7 +97,7 @@ describe Domain do
 
       it "generates an email suitable verification token" do
         domain.verification_method = "Email"
-        expect { domain.save }.to change { domain.verification_token }.from(match(/\A[A-Za-z0-9+]{32}\z/)).to(match(/\A\d{6}\z/))
+        expect { domain.save }.to change { domain.verification_token }.from(match(/\A[A-Za-z0-9+]{32}\z/)).to(match(/\A[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}\z/))
       end
     end
   end
@@ -580,6 +580,41 @@ describe Domain do
         expect(domain.resolver).to be_a DNSResolver
         expect(domain.resolver.nameservers).to eq ["1.2.3.4"]
       end
+    end
+  end
+
+  describe "#verify_with_email" do
+    let(:domain) { create(:domain, :unverified, verification_method: "Email") }
+
+    it "verifies the domain when given the verification token" do
+      expect(domain.verify_with_email(domain.verification_token)).to be true
+      expect(domain.reload.verified?).to be true
+    end
+
+    it "accepts the token however it has been typed" do
+      code = " #{domain.verification_token.downcase.delete('-')} "
+      expect(domain.verify_with_email(code)).to be true
+    end
+
+    it "does not verify the domain when given anything else" do
+      expect(domain.verify_with_email("123456")).to be false
+      expect(domain.reload.verified?).to be false
+    end
+
+    it "does not verify the domain when given nothing" do
+      expect(domain.verify_with_email(nil)).to be false
+      expect(domain.verify_with_email("")).to be false
+      expect(domain.verify_with_email(" - ")).to be false
+    end
+
+    it "does not verify a domain which has no token" do
+      domain.update_column(:verification_token, nil)
+      expect(domain.verify_with_email("")).to be false
+    end
+
+    it "does not verify a domain which is to be verified with DNS" do
+      domain = create(:domain, :unverified, verification_method: "DNS")
+      expect(domain.verify_with_email(domain.verification_token)).to be false
     end
   end
 

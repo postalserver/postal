@@ -11,6 +11,34 @@ RSpec.describe "DomainsController", type: :request do
     post "/login", params: { email_address: user.email_address, password: "passw0rd" }
   end
 
+  describe "POST /org/:org/servers/:server/domains/:domain/verify with a code" do
+    let(:domain) { create(:domain, :unverified, owner: server, verification_method: "Email") }
+    let(:path) { "/org/#{organization.permalink}/servers/#{server.permalink}/domains/#{domain.uuid}/verify" }
+
+    it "verifies the domain when the code is correct" do
+      post path, params: { code: domain.verification_token }
+      expect(response).to redirect_to(setup_organization_server_domain_path(organization, server, domain))
+      expect(domain.reload.verified?).to be true
+    end
+
+    it "does not verify the domain when the code is not correct" do
+      post path, params: { code: "123456" }, headers: { "Accept" => "application/json" }
+      expect(response.parsed_body.dig("flash", "alert")).to include("Invalid verification code")
+      expect(domain.reload.verified?).to be false
+    end
+
+    it "sends a new code each time the verification e-mail is requested" do
+      original_token = domain.verification_token
+      post path, params: { email_address: "postmaster@#{domain.name}" }
+      expect(domain.reload.verification_token).to_not eq original_token
+      expect(ActionMailer::Base.deliveries.last.body.to_s).to include(domain.verification_token)
+    end
+
+    it "does not use a code which could be found by trying them all" do
+      expect(domain.verification_token.delete("-").length).to be >= 12
+    end
+  end
+
   describe "POST /org/:org/servers/:server/domains/:domain/regenerate_dkim" do
     context "when the domain's DKIM record is verified" do
       let(:domain) { create(:domain, owner: server, dkim_status: "OK") }
