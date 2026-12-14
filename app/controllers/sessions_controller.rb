@@ -7,6 +7,17 @@ class SessionsController < ApplicationController
   before_action :require_local_authentication, only: [:create, :begin_password_reset, :finish_password_reset]
   skip_before_action :login_required, only: [:new, :create, :begin_password_reset, :finish_password_reset, :ip, :raise_error, :create_from_oidc, :oauth_failure]
 
+  # Counts of recent attempts are kept in the memory of the web server process.
+  # They expire by themselves and need no cache store to be configured.
+  RATE_LIMIT_STORE = ActiveSupport::Cache::MemoryStore.new
+
+  rate_limit to: 10, within: 3.minutes, name: "login",
+             by: -> { request.ip }, store: RATE_LIMIT_STORE,
+             with: :login_rate_limited, only: :create
+  rate_limit to: 5, within: 15.minutes, name: "password-reset",
+             by: -> { request.ip }, store: RATE_LIMIT_STORE,
+             with: :password_reset_rate_limited, only: :begin_password_reset, if: -> { request.post? }
+
   def create
     login(User.authenticate(params[:email_address], params[:password]))
     flash[:remember_login] = true
@@ -89,6 +100,14 @@ class SessionsController < ApplicationController
   end
 
   private
+
+  def login_rate_limited
+    redirect_to login_path(return_to: params[:return_to]), alert: "Too many login attempts. Please wait a few minutes and try again."
+  end
+
+  def password_reset_rate_limited
+    redirect_to login_reset_path(return_to: params[:return_to]), alert: "Too many password reset requests. Please wait a few minutes and try again."
+  end
 
   def require_local_authentication
     return if Postal::Config.oidc.local_authentication_enabled?

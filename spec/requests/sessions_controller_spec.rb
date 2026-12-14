@@ -68,4 +68,57 @@ RSpec.describe "SessionsController", type: :request do
       end
     end
   end
+
+  describe "POST /login rate limit" do
+    def attempt(**options)
+      post "/login", params: { email_address: user.email_address, password: "passw0rd" }, **options
+    end
+
+    it "refuses further attempts after 10 in 3 minutes" do
+      10.times do
+        attempt
+        expect(response).to redirect_to("/")
+      end
+
+      expect(User).not_to receive(:authenticate)
+      attempt
+      expect(response).to redirect_to("/login")
+      expect(flash[:alert]).to match(/too many login attempts/i)
+    end
+
+    it "allows attempts again once the 3 minutes have passed" do
+      11.times { attempt }
+      expect(response).to redirect_to("/login")
+
+      Timecop.travel(4.minutes.from_now) do
+        attempt
+        expect(response).to redirect_to("/")
+      end
+    end
+
+    it "counts attempts for each IP address on its own" do
+      11.times { attempt }
+      expect(response).to redirect_to("/login")
+
+      attempt(env: { "REMOTE_ADDR" => "192.0.2.10" })
+      expect(response).to redirect_to("/")
+    end
+  end
+
+  describe "POST /login/reset rate limit" do
+    def request_reset
+      post "/login/reset", params: { email_address: user.email_address }
+    end
+
+    it "stops sending e-mails after 5 requests in 15 minutes" do
+      5.times do
+        request_reset
+        expect(response).to redirect_to("/login")
+      end
+
+      expect { request_reset }.not_to(change { ActionMailer::Base.deliveries.size })
+      expect(response).to redirect_to("/login/reset")
+      expect(flash[:alert]).to match(/too many password reset requests/i)
+    end
+  end
 end
