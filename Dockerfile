@@ -1,4 +1,4 @@
-FROM ruby:3.4.13-slim-bookworm AS base
+FROM ruby:3.4.13-slim-trixie AS base
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 RUN apt-get update \
