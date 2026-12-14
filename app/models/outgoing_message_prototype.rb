@@ -136,6 +136,10 @@ class OutgoingMessagePrototype
       @errors << "UnauthenticatedFromAddress"
     end
 
+    if credential && from.present? && !credential.permits_from?(from)
+      @errors << "FromAddressNotPermitted"
+    end
+
     if attachments.present?
       attachments.each do |attachment|
         if attachment[:name].blank?

@@ -4,17 +4,18 @@
 #
 # Table name: credentials
 #
-#  id           :integer          not null, primary key
-#  server_id    :integer
-#  key          :string(255)
-#  type         :string(255)
-#  name         :string(255)
-#  options      :text(65535)
-#  last_used_at :datetime
-#  created_at   :datetime
-#  updated_at   :datetime
-#  hold         :boolean          default(FALSE)
-#  uuid         :string(255)
+#  id             :integer          not null, primary key
+#  server_id      :integer
+#  key            :string(255)
+#  type           :string(255)
+#  name           :string(255)
+#  options        :text(65535)
+#  last_used_at   :datetime
+#  created_at     :datetime
+#  updated_at     :datetime
+#  hold           :boolean          default(FALSE)
+#  uuid           :string(255)
+#  from_addresses :text(65535)
 #
 
 class Credential < ApplicationRecord
@@ -24,16 +25,19 @@ class Credential < ApplicationRecord
   belongs_to :server
 
   TYPES = %w[SMTP API SMTP-IP].freeze
+  FROM_ADDRESS_FORMAT = /\A(\*|[^@\s*<>]+)@[^@\s*<>]+\z/
 
   validates :key, presence: true, uniqueness: { case_sensitive: false }
   validates :type, inclusion: { in: TYPES }
   validates :name, presence: true
   validate :validate_key_cannot_be_changed
   validate :validate_key_for_smtp_ip
+  validate :validate_from_addresses
 
   serialize :options, type: Hash
 
   before_validation :generate_key
+  before_validation :tidy_from_addresses
 
   def generate_key
     return if type == "SMTP-IP"
@@ -64,6 +68,35 @@ class Credential < ApplicationRecord
     end
   end
 
+  # The addresses which mail can be sent from when using this credential. Each
+  # one is either a full address or every address at a domain (*@example.com).
+  # When there are none, any address which the server accepts can be used.
+  #
+  # @return [Array<String>]
+  def from_address_list
+    from_addresses.to_s.split(/[\s,]+/).compact_blank.map(&:downcase)
+  end
+
+  # Can this credential be used to send a message with the given From header?
+  # Every address in the header has to be one which is allowed.
+  #
+  # @param values [String, Array<String>] the value(s) of the From header
+  # @return [Boolean]
+  def permits_from?(values)
+    allowed = from_address_list
+    return true if allowed.empty?
+
+    addresses = Array(values).flat_map { |value| Mail::AddressList.new(value.to_s).addresses }
+    addresses = addresses.select { |address| address.domain.present? }
+    return false if addresses.empty?
+
+    addresses.all? do |address|
+      allowed.include?(address.address.downcase) || allowed.include?("*@#{address.domain.downcase}")
+    end
+  rescue Mail::Field::ParseError
+    false
+  end
+
   def to_smtp_plain
     Base64.encode64("\0XX\0#{key}").strip
   end
@@ -77,6 +110,17 @@ class Credential < ApplicationRecord
   end
 
   private
+
+  def tidy_from_addresses
+    self.from_addresses = from_address_list.uniq.join("\n").presence
+  end
+
+  def validate_from_addresses
+    invalid = from_address_list.grep_v(FROM_ADDRESS_FORMAT)
+    return if invalid.empty?
+
+    errors.add :from_addresses, "must be e-mail addresses or domains in the form *@example.com (#{invalid.first} is not)"
+  end
 
   def validate_key_cannot_be_changed
     return if new_record?
