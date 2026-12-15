@@ -44,6 +44,11 @@ describe Postal::MessageDB::Database do
           .to eq "`id` > '1'"
       end
 
+      it "builds a LIKE condition for a hash value" do
+        expect(database.send(:hash_to_sql, { "address" => { like: "%@example.com%" } }))
+          .to eq "`address` LIKE '%@example.com%'"
+      end
+
       # Regression tests for GHSA-x2hq-rfpg-3xr5: a backtick in the condition
       # key must be neutralised so it cannot close the identifier quoting and
       # inject arbitrary SQL.

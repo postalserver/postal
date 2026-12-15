@@ -156,7 +156,8 @@ class MessagesController < ApplicationController
   end
 
   def suppressions
-    @suppressions = @server.message_db.suppression_list.all_with_pagination(params[:page])
+    @query = params[:query].to_s.strip.presence
+    @suppressions = @server.message_db.suppression_list.all_with_pagination(params[:page], @query)
   end
 
   def activity
