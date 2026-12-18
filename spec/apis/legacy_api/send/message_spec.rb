@@ -146,6 +146,26 @@ RSpec.describe "Legacy Send API", type: :request do
           end
         end
 
+        context "when the credential is limited to other From addresses" do
+          let(:credential) { create(:credential, server: server, from_addresses: "alerts@#{domain.name}") }
+
+          it "returns an error" do
+            parsed_body = JSON.parse(response.body)
+            expect(parsed_body["status"]).to eq "error"
+            expect(parsed_body["data"]["code"]).to eq "FromAddressNotPermitted"
+            expect(parsed_body["data"]["message"]).to match(/not permitted for this credential/i)
+          end
+        end
+
+        context "when the credential is limited to the From address used" do
+          let(:credential) { create(:credential, server: server, from_addresses: "test@#{domain.name}") }
+
+          it "sends the message" do
+            parsed_body = JSON.parse(response.body)
+            expect(parsed_body["status"]).to eq "success"
+          end
+        end
+
         context "when an attachment is missing a name" do
           let(:params) { default_params.merge(attachments: [{ name: nil, content_type: "text/plain", data: Base64.encode64("hello world 1") }]) }
 

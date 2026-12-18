@@ -485,6 +485,13 @@ module SMTPServer
           increment_error_count("from-name-invalid")
           return "530 From/Sender name is not valid"
         end
+
+        unless @credential.permits_from?(@headers["from"])
+          transaction_reset
+          @state = :welcomed
+          increment_error_count("from-not-permitted")
+          return "530 From address is not permitted for this credential"
+        end
       end
 
       @recipients.each do |recipient|

@@ -81,6 +81,33 @@ module SMTPServer
         end
       end
 
+      context "when the credential is limited to other From addresses" do
+        let(:domain) { create(:domain, owner: server) }
+        let(:credential) { create(:credential, server: server, type: "SMTP", from_addresses: "alerts@#{domain.name}") }
+        let(:mail_from) { "alerts@#{domain.name}" }
+
+        def send_message_from(from)
+          client.handle("DATA")
+          client.handle("Subject: Test")
+          client.handle("From: #{from}")
+          client.handle("To: #{rcpt_to}")
+          client.handle("")
+          client.handle("This is a test message")
+          client.handle("\r")
+          client.handle(".\r")
+        end
+
+        it "returns an error and stores nothing for another address at the same domain" do
+          expect(send_message_from("billing@#{domain.name}")).to eq "530 From address is not permitted for this credential"
+          expect(QueuedMessage.count).to eq 0
+        end
+
+        it "accepts the address which is allowed" do
+          expect(send_message_from("Alerts <alerts@#{domain.name}>")).to eq "250 OK"
+          expect(QueuedMessage.count).to eq 1
+        end
+      end
+
       context "when sending an outgoing email" do
         let(:domain) { create(:domain, owner: server) }
         let(:mail_from) { "test@#{domain.name}" }
