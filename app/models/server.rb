@@ -230,7 +230,9 @@ class Server < ApplicationRecord
   def authenticated_domain_for_address(address)
     return nil if address.blank?
 
-    address = Postal::Helpers.strip_name_from_address(address)
+    address = single_address_from(address)
+    return nil if address.nil?
+
     uname, domain_name = address.split("@", 2)
     return nil unless uname
     return nil unless domain_name
@@ -271,6 +273,25 @@ class Server < ApplicationRecord
       end
     end
     nil
+  end
+
+  # Return the e-mail address from a From or Sender header value. Returns nil
+  # when the value contains more than one address, because a list of them
+  # cannot be checked as if it was a single address.
+  #
+  # @param value [String]
+  # @return [String, nil]
+  def single_address_from(value)
+    addresses = Mail::AddressList.new(value.to_s).addresses.select { |a| a.domain.present? }
+    return nil unless addresses.size == 1
+
+    addresses.first.address
+  rescue Mail::Field::ParseError
+    # A value which cannot be parsed is only accepted when it cannot contain
+    # more than one address.
+    return nil if value.to_s.count("@") > 1
+
+    Postal::Helpers.strip_name_from_address(value)
   end
 
   def suspend(reason)
