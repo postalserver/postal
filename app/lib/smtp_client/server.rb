@@ -7,10 +7,11 @@ module SMTPClient
     attr_reader :port
     attr_accessor :ssl_mode
 
-    def initialize(hostname, port: 25, ssl_mode: SSLModes::AUTO)
+    def initialize(hostname, port: 25, ssl_mode: SSLModes::AUTO, addresses: nil)
       @hostname = hostname
       @port = port
       @ssl_mode = ssl_mode
+      @addresses = addresses
     end
 
     # Return all IP addresses for this server by resolving its hostname.
@@ -18,17 +19,8 @@ module SMTPClient
     #
     # @return [Array<SMTPClient::Endpoint>]
     def endpoints
-      ips = []
-
-      DNSResolver.local.aaaa(@hostname).each do |ip|
-        ips << Endpoint.new(self, ip)
-      end
-
-      DNSResolver.local.a(@hostname).each do |ip|
-        ips << Endpoint.new(self, ip)
-      end
-
-      ips
+      addresses = @addresses || (DNSResolver.local.aaaa(@hostname) + DNSResolver.local.a(@hostname))
+      addresses.map { |ip| Endpoint.new(self, ip) }
     end
 
   end

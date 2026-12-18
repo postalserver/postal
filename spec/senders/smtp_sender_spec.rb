@@ -38,14 +38,18 @@ RSpec.describe SMTPSender do
   end
 
   before do
-    # Override the DNS resolver to return empty arrays by default for A and AAAA
-    # DNS lookups to avoid making requests to public servers.
+    # Avoid making requests to public DNS servers.
+    allow(DNSResolver.local).to receive(:mx).and_return([])
     allow(DNSResolver.local).to receive(:aaaa).and_return([])
     allow(DNSResolver.local).to receive(:a).and_return([])
   end
 
   describe "#start" do
     context "when no servers are provided to the class and there are no SMTP relays" do
+      before do
+        allow(described_class).to receive(:smtp_relays).and_return(nil)
+      end
+
       context "when there are MX records" do
         before do
           allow(DNSResolver.local).to receive(:mx).and_return([[5, "mx1.example.com"], [10, "mx2.example.com"]])
@@ -64,12 +68,8 @@ RSpec.describe SMTPSender do
       end
 
       context "when there are no MX records" do
-        before do
-          allow(DNSResolver.local).to receive(:mx).and_return([])
-          allow(DNSResolver.local).to receive(:a).with("example.com").and_return(["1.2.3.4"])
-        end
-
         it "attempts to create an SMTP connection for the domain itself" do
+          expect(DNSResolver.local).to receive(:a).with("example.com", strict: true).once.and_return(["1.2.3.4"])
           endpoint = sender.start
           expect(endpoint).to be_a SMTPClient::Endpoint
           expect(endpoint).to have_attributes(
@@ -77,17 +77,67 @@ RSpec.describe SMTPSender do
             server: have_attributes(hostname: "example.com", port: 25, ssl_mode: SMTPClient::SSLModes::AUTO)
           )
         end
+
+        it "uses a valid IPv6 address even if the A lookup fails" do
+          allow(DNSResolver.local).to receive(:aaaa).and_return(["2001:db8::1"])
+          allow(DNSResolver.local).to receive(:a).and_raise(DNSResolver::TemporaryError, "SERVFAIL")
+          expect(sender.start.ip_address).to eq "2001:db8::1"
+        end
+
+        it "uses a valid IPv4 address even if the AAAA lookup returns NXDOMAIN" do
+          allow(DNSResolver.local).to receive(:aaaa).and_raise(DNSResolver::NXDomain)
+          allow(DNSResolver.local).to receive(:a).and_return(["192.0.2.1"])
+          expect(sender.start.ip_address).to eq "192.0.2.1"
+        end
+
+        it "hard fails when neither address family has records" do
+          expect(sender.start).to be false
+          expect(sender.send_message(nil)).to have_attributes(type: "HardFail", retry: nil, details: /No MX, A or AAAA/)
+        end
+
+        it "retries when one address lookup fails and the other is empty" do
+          allow(DNSResolver.local).to receive(:aaaa).and_raise(Resolv::ResolvError, "timeout")
+          expect(sender.start).to be false
+          expect(sender.send_message(nil)).to have_attributes(type: "SoftFail", retry: true)
+        end
       end
 
-      context "when the MX lookup times out" do
-        before do
-          allow(DNSResolver.local).to receive(:mx).and_raise(Resolv::ResolvError.new("DNS resolv timeout: example.com"))
-          allow(DNSResolver.local).to receive(:a).with("example.com").and_return(["1.2.3.4"])
-        end
+      it "hard fails a Null MX without looking up addresses" do
+        allow(DNSResolver.local).to receive(:mx).and_return([[0, ""]])
+        expect(sender.start).to be false
+        expect(sender.send_message(nil)).to have_attributes(type: "HardFail", retry: nil, details: /Null MX/)
+        expect(DNSResolver.local).not_to have_received(:a)
+        expect(DNSResolver.local).not_to have_received(:aaaa)
+      end
 
-        it "raises an error" do
-          expect { sender.start }.to raise_error Resolv::ResolvError
-        end
+      it "ignores a root exchange when a real MX is also present" do
+        allow(DNSResolver.local).to receive(:mx).and_return([[0, ""], [10, "mx.example.com"]])
+        allow(DNSResolver.local).to receive(:a).with("mx.example.com").and_return(["192.0.2.1"])
+        expect(sender.start.server.hostname).to eq "mx.example.com"
+        expect(DNSResolver.local).not_to have_received(:a).with("")
+      end
+
+      it "does not fall back to the domain or hard fail if an explicit MX has no addresses" do
+        allow(DNSResolver.local).to receive(:mx).and_return([[10, "mx.example.com"]])
+        expect(sender.start).to be false
+        expect(sender.send_message(nil)).to have_attributes(type: "SoftFail", retry: true)
+        expect(DNSResolver.local).not_to have_received(:a).with("example.com", any_args)
+      end
+
+      it "hard fails NXDOMAIN without looking up addresses" do
+        expect(DNSResolver.local).to receive(:mx).with("example.com", strict: true).and_raise(DNSResolver::NXDomain)
+        expect(sender.start).to be false
+        expect(sender.send_message(nil)).to have_attributes(type: "HardFail", retry: nil, details: /NXDOMAIN/)
+        expect(DNSResolver.local).not_to have_received(:a)
+        expect(DNSResolver.local).not_to have_received(:aaaa)
+      end
+
+      it "retries a timed out MX lookup without falling back to the domain" do
+        allow(DNSResolver.local).to receive(:mx).and_raise(Resolv::ResolvError, "DNS resolv timeout: example.com")
+        expect(sender.start).to be false
+        expect(sender.send_message(nil)).to have_attributes(type: "SoftFail", retry: true, connect_error: true)
+        expect(DNSResolver.local).not_to have_received(:a)
+        expect(DNSResolver.local).not_to have_received(:aaaa)
       end
     end
 
@@ -526,7 +576,7 @@ RSpec.describe SMTPSender do
   end
 
   describe ".smtp_relays" do
-    before do
+    after do
       if described_class.instance_variable_defined?("@smtp_relays")
         described_class.remove_instance_variable("@smtp_relays")
       end
