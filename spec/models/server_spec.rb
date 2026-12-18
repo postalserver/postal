@@ -415,6 +415,49 @@ describe Server do
       end
     end
 
+    context "when more than one address is given" do
+      before { create(:domain, owner: server, name: "oranges.io") }
+
+      it "returns nil when only the last address is permitted" do
+        expect(server.authenticated_domain_for_address("hello@apples.io, <hello@oranges.io>")).to be nil
+        expect(server.authenticated_domain_for_address("hello@apples.io;<hello@oranges.io>")).to be nil
+      end
+
+      it "returns nil when only the first address is permitted" do
+        expect(server.authenticated_domain_for_address("<hello@oranges.io>, hello@apples.io")).to be nil
+      end
+
+      it "returns nil when the value cannot be parsed" do
+        expect(server.authenticated_domain_for_address('"hello@apples.io" hello@apples.io, <hello@oranges.io>')).to be nil
+        expect(server.authenticated_domain_for_address("hello@apples.io, <hello@oranges.io> (")).to be nil
+        expect(server.authenticated_domain_for_address("group: hello@apples.io; <hello@oranges.io>")).to be nil
+      end
+    end
+
+    context "when a permitted address is only given in a comment" do
+      it "returns nil" do
+        create(:domain, owner: server, name: "oranges.io")
+        expect(server.authenticated_domain_for_address("hello@apples.io (<hello@oranges.io>)")).to be nil
+        expect(server.authenticated_domain_for_address("<hello@apples.io> (<hello@oranges.io>)")).to be nil
+      end
+    end
+
+    context "when the name given with the address cannot be parsed" do
+      it "returns the domain for the address" do
+        domain = create(:domain, owner: server, name: "oranges.io")
+        expect(server.authenticated_domain_for_address("Oranges [Shop] <hello@oranges.io>")).to eq domain
+      end
+    end
+
+    context "when the name given with the address contains a comma or an address" do
+      it "returns the domain for the address" do
+        domain = create(:domain, owner: server, name: "oranges.io")
+        expect(server.authenticated_domain_for_address("Oranges, Inc <hello@oranges.io>")).to eq domain
+        expect(server.authenticated_domain_for_address('"Smith, Jo" <hello@oranges.io>')).to eq domain
+        expect(server.authenticated_domain_for_address('"hello@apples.io" <hello@oranges.io>')).to eq domain
+      end
+    end
+
     context "when there is a verified org-level domain matching the address provided" do
       it "returns that domain" do
         server = create(:server)
