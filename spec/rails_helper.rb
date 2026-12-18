@@ -42,6 +42,11 @@ RSpec.configure do |config|
     host! Postal::Config.postal.web_hostname
   end
 
+  # Attempts to log in are counted in memory, start each request spec from zero.
+  config.before(:each, type: :request) do
+    SessionsController::RATE_LIMIT_STORE.clear
+  end
+
   # Test that the factories are working as they should and then clean up before getting started on
   # the rest of the suite.
   config.before(:suite) do
