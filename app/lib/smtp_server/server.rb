@@ -8,6 +8,9 @@ module SMTPServer
 
     include HasPrometheusMetrics
 
+    # The maximum length of a single unterminated line we will buffer before closing the connection
+    MAX_LINE_BUFFER_SIZE = 1024 * 100
+
     class << self
 
       def tls_private_key
@@ -233,6 +236,10 @@ module SMTPServer
                     end
                   end
                 end
+
+                # If after processing the buffered lines we have reached the buffer
+                # limit consider it as EOF to avoid continuing to buffer garbage.
+                eof = true if buffers[io].bytesize > MAX_LINE_BUFFER_SIZE
 
                 # Did the client request STARTTLS?
                 if !eof && client.start_tls?

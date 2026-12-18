@@ -45,8 +45,22 @@ module SMTPServer
         it "returns an error and resets the state" do
           allow(Postal::Config.smtp_server).to receive(:max_message_size).and_return(1)
           client.handle("DATA")
-          client.handle("a" * 1024 * 1024 * 10)
+          client.handle("Subject: Hello\r")
           client.handle("\r")
+          3000.times { client.handle("#{'a' * 1000}\r") }
+          expect(client.instance_variable_get(:@data).bytesize).to be < 1.1.megabytes
+          expect(client.handle(".\r")).to eq "552 Message too large (maximum size 1MB)"
+        end
+      end
+
+      context "when the headers never end and exceed the maximum message size" do
+        it "stops storing data and returns an error" do
+          allow(Postal::Config.smtp_server).to receive(:max_message_size).and_return(1)
+          client.handle("DATA")
+          client.handle("Subject: Hello\r")
+          3000.times { client.handle(" #{'a' * 1000}\r") }
+          expect(client.instance_variable_get(:@data).bytesize).to be < 1.1.megabytes
+          expect(client.instance_variable_get(:@headers)["subject"].first.bytesize).to be < 1.1.megabytes
           expect(client.handle(".\r")).to eq "552 Message too large (maximum size 1MB)"
         end
       end

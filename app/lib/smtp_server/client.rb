@@ -437,6 +437,10 @@ module SMTPServer
             @logging_enabled = false
           end
 
+          # Discard further data (including headers) if the message is too large.
+          # The whole message will be discarded later and an appropriate error returned to the client.
+          next if @data.bytesize > Postal::Config.smtp_server.max_message_size.megabytes.to_i
+
           if @receiving_headers
             if idata&.length&.zero?
               @receiving_headers = false
@@ -451,6 +455,7 @@ module SMTPServer
               @headers[@header_key.downcase] << value
             end
           end
+
           @data << idata
           @data << "\r\n"
           nil
