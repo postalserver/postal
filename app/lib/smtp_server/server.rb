@@ -188,11 +188,18 @@ module SMTPServer
                 # The client is not negotiating a TLS handshake at this time
                 begin
                   # Read 10kiB of data at a time from the socket.
-                  buffers[io] << io.readpartial(10_240)
-
-                  # There is an extra step for SSL sockets
                   if io.is_a?(OpenSSL::SSL::SSLSocket)
-                    buffers[io] << io.readpartial(10_240) while io.pending.positive?
+                    # readpartial would block the event loop until a complete TLS record is received
+                    loop do
+                      data = io.read_nonblock(10_240, exception: false)
+                      raise EOFError if data.nil?
+                      break unless data.is_a?(String)
+
+                      buffers[io] << data
+                      break unless io.pending.positive?
+                    end
+                  else
+                    buffers[io] << io.readpartial(10_240)
                   end
                 rescue EOFError, Errno::ECONNRESET, Errno::ETIMEDOUT, OpenSSL::SSL::SSLError
                   # Client went away. On a TLS socket an abrupt disconnect surfaces
