@@ -5,12 +5,19 @@
 = render 'servers/header', :active_nav => :messages
 = render 'header', :active_nav => :suppressions
 .pageContent.pageContent--compact
+  = form_tag request.fullpath, :method => :get, :class => 'messageSearch', :enforce_utf8 => false do
+    %p= text_field_tag 'query', @query, :class => 'messageSearch__input', :placeholder => "Search by email address..."
   - if @suppressions[:records].empty?
     .noData.noData--clean
-      %h2.noData__title No addresses on the suppression list.
-      %p.noData__text
-        When messages cannot be delivered, addresses are added to the suppression list which stops
-        future messages to the same recipient being sent through.
+      - if @query
+        %h2.noData__title No addresses match your search.
+        %p.noData__text
+          There are no addresses on the suppression list matching "#{@query}".
+      - else
+        %h2.noData__title No addresses on the suppression list.
+        %p.noData__text
+          When messages cannot be delivered, addresses are added to the suppression list which stops
+          future messages to the same recipient being sent through.
   - else
     %p.pageContent__intro.u-margin
       When messages cannot be delivered, addresses are added to the suppression list which stops
