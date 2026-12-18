@@ -5,11 +5,11 @@
 # Table name: additional_route_endpoints
 #
 #  id            :integer          not null, primary key
-#  route_id      :integer
 #  endpoint_type :string(255)
-#  endpoint_id   :integer
 #  created_at    :datetime         not null
 #  updated_at    :datetime         not null
+#  endpoint_id   :integer
+#  route_id      :integer
 #
 
 class AdditionalRouteEndpoint < ApplicationRecord

@@ -5,20 +5,20 @@
 # Table name: queued_messages
 #
 #  id            :integer          not null, primary key
-#  server_id     :integer
-#  message_id    :integer
+#  attempts      :integer          default(0)
+#  batch_key     :string(255)
 #  domain        :string(255)
-#  locked_by     :string(255)
 #  locked_at     :datetime
+#  locked_by     :string(255)
+#  manual        :boolean          default(FALSE)
+#  priority      :integer          default(50), not null
 #  retry_after   :datetime
 #  created_at    :datetime
 #  updated_at    :datetime
 #  ip_address_id :integer
-#  attempts      :integer          default(0)
+#  message_id    :integer
 #  route_id      :integer
-#  manual        :boolean          default(FALSE)
-#  batch_key     :string(255)
-#  priority      :integer          default(50), not null
+#  server_id     :integer
 #
 # Indexes
 #

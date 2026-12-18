@@ -5,16 +5,16 @@
 # Table name: credentials
 #
 #  id           :integer          not null, primary key
-#  server_id    :integer
+#  hold         :boolean          default(FALSE)
 #  key          :string(255)
-#  type         :string(255)
+#  last_used_at :datetime
 #  name         :string(255)
 #  options      :text(65535)
-#  last_used_at :datetime
+#  type         :string(255)
+#  uuid         :string(255)
 #  created_at   :datetime
 #  updated_at   :datetime
-#  hold         :boolean          default(FALSE)
-#  uuid         :string(255)
+#  server_id    :integer
 #
 
 class Credential < ApplicationRecord

@@ -5,17 +5,17 @@
 # Table name: smtp_endpoints
 #
 #  id             :integer          not null, primary key
-#  server_id      :integer
-#  uuid           :string(255)
-#  name           :string(255)
-#  hostname       :string(255)
-#  ssl_mode       :string(255)
-#  port           :integer
-#  error          :text(65535)
 #  disabled_until :datetime
+#  error          :text(65535)
+#  hostname       :string(255)
 #  last_used_at   :datetime
+#  name           :string(255)
+#  port           :integer
+#  ssl_mode       :string(255)
+#  uuid           :string(255)
 #  created_at     :datetime
 #  updated_at     :datetime
+#  server_id      :integer
 #
 
 class SMTPEndpoint < ApplicationRecord

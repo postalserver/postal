@@ -5,13 +5,13 @@
 # Table name: ip_addresses
 #
 #  id         :integer          not null, primary key
-#  ip_pool_id :integer
+#  hostname   :string(255)
 #  ipv4       :string(255)
 #  ipv6       :string(255)
+#  priority   :integer
 #  created_at :datetime
 #  updated_at :datetime
-#  hostname   :string(255)
-#  priority   :integer
+#  ip_pool_id :integer
 #
 
 class IPAddress < ApplicationRecord

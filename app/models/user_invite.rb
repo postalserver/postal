@@ -5,9 +5,9 @@
 # Table name: user_invites
 #
 #  id            :integer          not null, primary key
-#  uuid          :string(255)
 #  email_address :string(255)
 #  expires_at    :datetime
+#  uuid          :string(255)
 #  created_at    :datetime
 #  updated_at    :datetime
 #

@@ -5,14 +5,14 @@
 # Table name: ip_pool_rules
 #
 #  id         :integer          not null, primary key
-#  uuid       :string(255)
-#  owner_type :string(255)
-#  owner_id   :integer
-#  ip_pool_id :integer
 #  from_text  :text(65535)
+#  owner_type :string(255)
 #  to_text    :text(65535)
+#  uuid       :string(255)
 #  created_at :datetime         not null
 #  updated_at :datetime         not null
+#  ip_pool_id :integer
+#  owner_id   :integer
 #
 
 class IPPoolRule < ApplicationRecord

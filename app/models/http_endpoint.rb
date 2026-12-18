@@ -7,20 +7,20 @@ require "uri"
 # Table name: http_endpoints
 #
 #  id                  :integer          not null, primary key
-#  server_id           :integer
-#  uuid                :string(255)
-#  name                :string(255)
-#  url                 :string(255)
-#  encoding            :string(255)
-#  format              :string(255)
-#  strip_replies       :boolean          default(FALSE)
-#  error               :text(65535)
 #  disabled_until      :datetime
+#  encoding            :string(255)
+#  error               :text(65535)
+#  format              :string(255)
+#  include_attachments :boolean          default(TRUE)
 #  last_used_at        :datetime
+#  name                :string(255)
+#  strip_replies       :boolean          default(FALSE)
+#  timeout             :integer
+#  url                 :string(255)
+#  uuid                :string(255)
 #  created_at          :datetime
 #  updated_at          :datetime
-#  include_attachments :boolean          default(TRUE)
-#  timeout             :integer
+#  server_id           :integer
 #
 
 class HTTPEndpoint < ApplicationRecord

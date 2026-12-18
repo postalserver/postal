@@ -5,12 +5,12 @@
 # Table name: address_endpoints
 #
 #  id           :integer          not null, primary key
-#  server_id    :integer
-#  uuid         :string(255)
 #  address      :string(255)
 #  last_used_at :datetime
+#  uuid         :string(255)
 #  created_at   :datetime         not null
 #  updated_at   :datetime         not null
+#  server_id    :integer
 #
 
 class AddressEndpoint < ApplicationRecord

@@ -5,9 +5,9 @@
 # Table name: webhook_events
 #
 #  id         :integer          not null, primary key
-#  webhook_id :integer
 #  event      :string(255)
 #  created_at :datetime
+#  webhook_id :integer
 #
 # Indexes
 #

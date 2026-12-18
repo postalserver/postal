@@ -5,16 +5,16 @@
 # Table name: webhooks
 #
 #  id           :integer          not null, primary key
-#  server_id    :integer
-#  uuid         :string(255)
-#  name         :string(255)
-#  url          :string(255)
-#  last_used_at :datetime
 #  all_events   :boolean          default(FALSE)
 #  enabled      :boolean          default(TRUE)
+#  last_used_at :datetime
+#  name         :string(255)
 #  sign         :boolean          default(TRUE)
+#  url          :string(255)
+#  uuid         :string(255)
 #  created_at   :datetime
 #  updated_at   :datetime
+#  server_id    :integer
 #
 # Indexes
 #

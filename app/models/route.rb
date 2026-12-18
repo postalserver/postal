@@ -5,17 +5,17 @@
 # Table name: routes
 #
 #  id            :integer          not null, primary key
-#  uuid          :string(255)
-#  server_id     :integer
-#  domain_id     :integer
-#  endpoint_id   :integer
 #  endpoint_type :string(255)
+#  mode          :string(255)
 #  name          :string(255)
 #  spam_mode     :string(255)
+#  token         :string(255)
+#  uuid          :string(255)
 #  created_at    :datetime
 #  updated_at    :datetime
-#  token         :string(255)
-#  mode          :string(255)
+#  domain_id     :integer
+#  endpoint_id   :integer
+#  server_id     :integer
 #
 # Indexes
 #

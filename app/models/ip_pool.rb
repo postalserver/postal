@@ -5,11 +5,11 @@
 # Table name: ip_pools
 #
 #  id         :integer          not null, primary key
+#  default    :boolean          default(FALSE)
 #  name       :string(255)
 #  uuid       :string(255)
 #  created_at :datetime
 #  updated_at :datetime
-#  default    :boolean          default(FALSE)
 #
 # Indexes
 #
