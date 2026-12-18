@@ -2,11 +2,12 @@
 
 class ClearPendingEmailVerificationTokens < ActiveRecord::Migration[8.1]
 
-  # Codes sent before this change were six digits long. Clear any which have
-  # not been used so they can no longer be used, a new code is generated when
-  # the verification e-mail is next requested.
+  # Codes sent before this change were six digits long.
+  # Regenerate them with the new format if they have not been used.
   def up
-    execute "UPDATE domains SET verification_token = NULL WHERE verification_method = 'Email' AND verified_at IS NULL"
+    Domain.where(verification_method: 'Email', verified_at: nil).find_each do |domain|
+      domain.update_column(:verification_token, SecureRandom.alphanumeric(12, chars: VERIFICATION_CODE_CHARACTERS).scan(/.{4}/).join("-"))
+    end
   end
 
   def down
