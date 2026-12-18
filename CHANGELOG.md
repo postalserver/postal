@@ -2,6 +2,27 @@
 
 This file contains all the latest changes and updates to Postal.
 
+## [3.6.0](https://github.com/postalserver/postal/compare/3.5.0...3.6.0) (2026-12-18)
+
+
+### Features
+
+* add email search to the suppression list page ([#3698](https://github.com/postalserver/postal/issues/3698)) ([8902b87](https://github.com/postalserver/postal/commit/8902b8791f6c7c1b4e0a1c57db99c65bf0dc94e2))
+* rate limit login and password reset requests ([#3697](https://github.com/postalserver/postal/issues/3697)) ([e82d717](https://github.com/postalserver/postal/commit/e82d717f1b7d29a3dcc4dd12dcbf8115f70abced))
+
+
+### Bug Fixes
+
+* **auth:** stop has_secure_password overriding password_reset_token ([#3693](https://github.com/postalserver/postal/issues/3693)) ([fbb5ee5](https://github.com/postalserver/postal/commit/fbb5ee527ca1d668d75b4c62f9b0501656d77c42))
+* **domains:** use a long random code for e-mail verification ([#3701](https://github.com/postalserver/postal/issues/3701)) ([1750582](https://github.com/postalserver/postal/commit/1750582221ab87f8abd292e43e47a81234a6cef3))
+* **smtp-server:** Discard excessive data rather than buffering it ([2da3ea6](https://github.com/postalserver/postal/commit/2da3ea6c896b9bcddf58a85c12acc2783cb853b4))
+* **smtp-server:** read from TLS sockets without blocking the event loop ([#3702](https://github.com/postalserver/postal/issues/3702)) ([f213e5d](https://github.com/postalserver/postal/commit/f213e5d199cf6a6f0b75cd970726814440e32261))
+
+
+### Miscellaneous Chores
+
+* Re-order annotations to match new annotation settings ([4f931a5](https://github.com/postalserver/postal/commit/4f931a540890731ed4aa7da7a603780b1e1d3cd3))
+
 ## [3.5.0](https://github.com/postalserver/postal/compare/3.4.0...3.5.0) (2026-11-20)
 
 
