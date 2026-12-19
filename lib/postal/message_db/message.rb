@@ -468,8 +468,27 @@ module Postal
 
         WebhookRequest.trigger(server, "MessageBounced", {
           original_message: webhook_hash,
-          bounce: bounce_message.webhook_hash
+          bounce: bounce_message.webhook_hash,
+          diagnostic: bounce_message.bounce_diagnostic
         })
+      end
+
+      #
+      # The diagnostic reported by the remote server for a bounce
+      # message, extracted from its DSN. Webhook consumers need the
+      # reason a message bounced; without this they have to read the
+      # message database and parse the raw DSN themselves. Returns
+      # nil when the bounce carries no machine-readable diagnostic.
+      #
+      def bounce_diagnostic
+        raw = raw_message.to_s
+        if (match = raw.match(/^Diagnostic-Code:[ \t]*(.+)$/i))
+          match[1].strip
+        elsif (match = raw.match(/^Status:[ \t]*(5\.\d\.\d.*)$/i))
+          match[1].strip
+        end
+      rescue StandardError
+        nil
       end
 
       #
