@@ -425,6 +425,14 @@ module Postal
         if domain
           dkim = DKIMHeader.new(domain, raw_message)
           headers << dkim.dkim_header
+
+          if Postal::Config.postal.use_platform_dkim_signature? && Postal::Config.postal.platform_dkim_domain
+            platform_domain = Domain.find_by(name: Postal::Config.postal.platform_dkim_domain)
+            if platform_domain && platform_domain.dkim_status == "OK"
+              platform_dkim = DKIMHeader.new(platform_domain, raw_message)
+              headers << platform_dkim.dkim_header
+            end
+          end
         end
         headers << "X-Postal-MsgID: #{token}"
         append_headers(*headers)
