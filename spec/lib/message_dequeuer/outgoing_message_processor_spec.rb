@@ -359,6 +359,30 @@ module MessageDequeuer
       end
     end
 
+    context "when the recipient domain lookup fails" do
+      before do
+        allow(SMTPSender).to receive(:smtp_relays).and_return(nil)
+      end
+
+      it "hard fails and removes the message from the queue on NXDOMAIN" do
+        expect(DNSResolver.local).to receive(:mx).and_raise(DNSResolver::NXDomain)
+
+        processor.process
+
+        expect(message.reload.status).to eq "HardFail"
+        expect { queued_message.reload }.to raise_error(ActiveRecord::RecordNotFound)
+      end
+
+      it "soft fails and schedules a retry on SERVFAIL" do
+        expect(DNSResolver.local).to receive(:mx).and_raise(DNSResolver::TemporaryError, "SERVFAIL")
+
+        processor.process
+
+        expect(message.reload.status).to eq "SoftFail"
+        expect(queued_message.reload.retry_after).to be > Time.current
+      end
+    end
+
     context "when there are no other impediments" do
       let(:send_result) do
         SendResult.new do |r|
