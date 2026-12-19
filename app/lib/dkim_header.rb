@@ -95,7 +95,11 @@ class DKIMHeader
       # b. Ignore all empty lines at the end of the message body.
       content.gsub!(/[ \r\n]*\z/, "")
 
-      content += "\r\n"
+      # c. If the body is non-empty but does not end with a CRLF, a CRLF is
+      #    added. An empty body stays empty, so it hashes to the relaxed
+      #    empty-body value given in RFC 6376 section 3.4.4 rather than to
+      #    the CRLF of the simple algorithm.
+      content += "\r\n" unless content.empty?
       content
     end
   end
