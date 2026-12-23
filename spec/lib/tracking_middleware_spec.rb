@@ -39,6 +39,56 @@ RSpec.describe TrackingMiddleware do
       reloaded = server.message_db.message(message.id)
       expect(reloaded.loads.size).to eq 1
     end
+
+    context "when the user agent is longer than the database allows" do
+      let(:message) { MessageFactory.incoming(server) }
+
+      it "records a load with a truncated user agent" do
+        get "/img/#{server.token}/#{message.token}", {}, track_headers.merge("HTTP_USER_AGENT" => "a" * 300)
+
+        reloaded = server.message_db.message(message.id)
+        expect(reloaded.loads.map(&:user_agent)).to include("a" * 255)
+      end
+    end
+  end
+
+  describe "GET /:server_token/:link_token (click tracking)" do
+    let(:url) { "https://example.com/welcome" }
+    let(:link_token) { message.create_link(url) }
+
+    def click(user_agent)
+      get "/#{server.token}/#{link_token}", {}, track_headers.merge("HTTP_USER_AGENT" => user_agent)
+    end
+
+    def recorded_user_agents
+      server.message_db.message(message.id).clicks.map(&:user_agent)
+    end
+
+    it "records the click and redirects to the URL" do
+      click("Mozilla/5.0")
+      expect(last_response.status).to eq 307
+      expect(last_response.headers["Location"]).to eq url
+      expect(recorded_user_agents).to eq ["Mozilla/5.0"]
+    end
+
+    it "truncates a user agent which is longer than the database allows" do
+      click("a" * 300)
+      expect(last_response.status).to eq 307
+      expect(last_response.headers["Location"]).to eq url
+      expect(recorded_user_agents).to eq ["a" * 255]
+    end
+
+    it "does not split multi-byte characters when truncating" do
+      click(("é" * 300).b)
+      expect(last_response.status).to eq 307
+      expect(recorded_user_agents).to eq ["é" * 255]
+    end
+
+    it "replaces invalid UTF-8 in the user agent" do
+      click("Mozilla \xE4".b)
+      expect(last_response.status).to eq 307
+      expect(recorded_user_agents).to eq ["Mozilla \uFFFD"]
+    end
   end
 
   describe "GET /img/:server_token/:message_token?src=<url> (image proxy)" do

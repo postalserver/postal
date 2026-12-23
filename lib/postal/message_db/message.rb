@@ -484,7 +484,12 @@ module Postal
       #
       def create_load(request)
         update("loaded" => Time.now.to_f) if loaded.nil?
-        database.insert(:loads, { message_id: id, ip_address: request.ip, user_agent: request.user_agent, timestamp: Time.now.to_f })
+        database.insert(:loads, {
+          message_id: id,
+          ip_address: request.ip,
+          user_agent: Postal::Helpers.user_agent_for_database(request.user_agent),
+          timestamp: Time.now.to_f
+        })
 
         WebhookRequest.trigger(server, "MessageLoaded", {
           message: webhook_hash,
