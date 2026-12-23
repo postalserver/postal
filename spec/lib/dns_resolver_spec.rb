@@ -38,6 +38,56 @@ RSpec.describe DNSResolver do
     end
   end
 
+  context "when the nameserver closes a TCP connection without replying" do
+    subject(:resolver) { described_class.new(["127.0.0.1"]) }
+
+    let(:tcp_server) { TCPServer.new("127.0.0.1", 0) }
+    let(:port) { tcp_server.addr[1] }
+    let(:udp_server) { UDPSocket.new.tap { |s| s.bind("127.0.0.1", port) } }
+
+    before do
+      udp_server
+
+      # Reply to all UDP queries with a truncated response so that they are retried using TCP
+      @udp_thread = Thread.new do
+        loop do
+          data, address = udp_server.recvfrom(512)
+          reply = Resolv::DNS::Message.decode(data)
+          reply.qr = 1
+          reply.tc = 1
+          udp_server.send(reply.encode, 0, address[3], address[1])
+        end
+      end
+      @tcp_thread = Thread.new do
+        loop do
+          client = tcp_server.accept
+          client.readpartial(512)
+          client.close
+        end
+      end
+
+      allow(Postal::Config.dns).to receive(:timeout).and_return(1.0)
+      allow(Resolv::DNS).to receive(:open).and_wrap_original do |original, config, &block|
+        original.call(config.except(:nameserver).merge(nameserver_port: [["127.0.0.1", port]]), &block)
+      end
+    end
+
+    after do
+      [@udp_thread, @tcp_thread].each { |t| t.kill.join }
+      [udp_server, tcp_server].each(&:close)
+    end
+
+    it "returns an empty array" do
+      expect(resolver.txt("example.com")).to eq []
+    end
+
+    it "raises a timeout error when raise_timeout_errors is true" do
+      expect do
+        resolver.txt("example.com", raise_timeout_errors: true)
+      end.to raise_error(Resolv::ResolvError, /timeout/)
+    end
+  end
+
   describe "#aaaa" do
     it "returns a list of IP addresses" do
       expect(resolver.aaaa("www.dnstest.postalserver.io").sort).to eq ["2a00:67a0:a::1", "2a00:67a0:a::2"]
