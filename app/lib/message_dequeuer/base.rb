@@ -90,12 +90,9 @@ module MessageDequeuer
       queued_message.retry_later unless queued_message.destroyed?
       log "message requeued for trying later, at #{queued_message.retry_after}"
 
-      if defined?(Sentry)
-        Sentry.capture_exception(exception, extra: {
-          server_id: queued_message.server_id,
-          queued_message_id: queued_message.message_id
-        })
-      end
+      Postal::ErrorReporter.report(exception,
+                                   server_id: queued_message.server_id,
+                                   queued_message_id: queued_message.message_id)
 
       queued_message.message&.create_delivery("Error",
                                               details: "An internal error occurred while sending " \

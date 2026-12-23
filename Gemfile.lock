@@ -82,6 +82,9 @@ GEM
     annotaterb (4.25.0)
       activerecord (>= 6.0.0)
       activesupport (>= 6.0.0)
+    appsignal (5.0.8)
+      logger
+      rack (>= 2.0.0)
     ast (2.4.2)
     attr_required (1.0.2)
     authie (5.0.0)
@@ -443,6 +446,7 @@ PLATFORMS
 DEPENDENCIES
   abbrev
   annotaterb
+  appsignal
   authie
   autoprefixer-rails
   bcrypt

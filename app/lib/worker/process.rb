@@ -286,7 +286,7 @@ module Worker
     rescue StandardError => e
       logger.error "#{e.class} (#{e.message})"
       e.backtrace.each { |line| logger.error line }
-      Sentry.capture_exception(e) if defined?(Sentry)
+      Postal::ErrorReporter.report(e)
 
       increment_prometheus_counter :postal_worker_errors,
                                    labels: { error: e.class.to_s }

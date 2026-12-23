@@ -89,6 +89,8 @@ logging:
   rails_log_enabled: false
   # A DSN which should be used to report exceptions to Sentry
   sentry_dsn: 
+  # A push API key which should be used to report exceptions and performance data to AppSignal
+  appsignal_push_api_key: 
   # Enable the Postal logger to log to STDOUT
   enabled: true
   # The minimum log level for the Postal logger (debug, info, warn, error, fatal)

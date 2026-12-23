@@ -139,13 +139,11 @@ module SMTPServer
               monitor.value = client
             rescue StandardError => e
               # If something goes wrong, log as appropriate and disconnect the client
-              if defined?(Sentry)
-                Sentry.capture_exception(e, extra: { trace_id: begin
-                  client.trace_id
-                rescue StandardError
-                  nil
-                end })
-              end
+              Postal::ErrorReporter.report(e, trace_id: begin
+                client.trace_id
+              rescue StandardError
+                nil
+              end)
               logger.error "An error occurred while accepting a new client."
               logger.error "#{e.class}: #{e.message}"
               e.backtrace.each do |line|
@@ -270,13 +268,11 @@ module SMTPServer
             rescue StandardError => e
               # Something went wrong, log as appropriate
               client_id = client ? client.trace_id : "------"
-              if defined?(Sentry)
-                Sentry.capture_exception(e, extra: { trace_id: begin
-                  client&.trace_id
-                rescue StandardError
-                  nil
-                end })
-              end
+              Postal::ErrorReporter.report(e, trace_id: begin
+                client&.trace_id
+              rescue StandardError
+                nil
+              end)
               logger.error "An error occurred while processing data from a client.", trace_id: client_id
               logger.error "#{e.class}: #{e.message}", trace_id: client_id
               e.backtrace.each do |iline|

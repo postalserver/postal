@@ -14,6 +14,7 @@ require "sprockets/railtie"
 # you've limited to :test, :development, or :production.
 gem_groups = Rails.groups
 gem_groups << :oidc if Postal::Config.oidc.enabled?
+gem_groups << :appsignal if Postal::Config.logging.appsignal_push_api_key.present?
 Bundler.require(*gem_groups)
 
 module Postal
