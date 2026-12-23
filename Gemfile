@@ -38,6 +38,12 @@ gem "sentry-rails"
 gem "turbolinks", "~> 5"
 gem "webrick"
 
+group :appsignal do
+  # Only required by the application when an AppSignal push API key is set in the Postal
+  # configuration.
+  gem "appsignal"
+end
+
 group :oidc do
   # These are gems which are needed for OpenID connect. They are only required by the application
   # when OIDC is enabled in the Postal configuration.

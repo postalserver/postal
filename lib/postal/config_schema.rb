@@ -227,6 +227,10 @@ module Postal
         description "A DSN which should be used to report exceptions to Sentry"
       end
 
+      string :appsignal_push_api_key do
+        description "A push API key which should be used to report exceptions and performance data to AppSignal"
+      end
+
       boolean :enabled do
         description "Enable the Postal logger to log to STDOUT"
         default true
