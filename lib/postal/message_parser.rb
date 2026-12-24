@@ -37,6 +37,10 @@ module Postal
     def generate
       @mail = Mail.new(@message.raw_message)
       @original_message = @message.raw_message
+
+      # Changing anything in a signed message would break its signature
+      return @original_message if @mail.mime_type == "multipart/signed"
+
       if @mail.parts.empty?
         if @mail.mime_type
           if @mail.mime_type =~ /text\/plain/
