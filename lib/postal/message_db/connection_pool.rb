@@ -25,6 +25,8 @@ module Postal
           # `retry` re-runs this block but `ensure` only runs once at the end,
           # so reset the flag for each attempt.
           do_not_checkin = false
+          # stays nil when no connection can be established
+          connection = nil
           connection = checkout
 
           yield connection
@@ -44,29 +46,25 @@ module Postal
 
           raise
         ensure
-          checkin(connection) unless do_not_checkin
+          checkin(connection) unless do_not_checkin || connection.nil?
         end
       end
 
       private
 
+      # Take a connection from the pool, or open a new one when none is left. A
+      # pooled connection may have been closed by the server while it sat idle
+      # (e.g. past `wait_timeout`, or by a restart of the server), and then most
+      # likely so were the others: verify each before handing it out and discard
+      # the dead ones, however many there are.
       def checkout
-        connection = @lock.synchronize do
-          @connections.pop unless @connections.empty?
-        end
-
-        if connection
-          # A pooled connection may have been closed by the server while it sat
-          # idle (e.g. past `wait_timeout`). Verify it is still alive before
-          # handing it out. `ping` returns false for a dead connection rather
-          # than raising, so we discard it and fall through to a fresh one.
+        loop do
+          connection = @lock.synchronize { @connections.pop }
+          return establish_connection if connection.nil?
           return connection if connection_alive?(connection)
 
           close_connection(connection)
         end
-
-        add_new_connection
-        checkout
       end
 
       def connection_alive?(connection)
@@ -84,12 +82,6 @@ module Postal
       def checkin(connection)
         @lock.synchronize do
           @connections << connection
-        end
-      end
-
-      def add_new_connection
-        @lock.synchronize do
-          @connections << establish_connection
         end
       end
 
