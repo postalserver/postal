@@ -19,7 +19,7 @@ module Postal
           tcp_socket.write("\r\n")
           tcp_socket.write(raw_message)
           tcp_socket.close_write
-          data = tcp_socket.read
+          data = tcp_socket.read.force_encoding(Encoding::UTF_8).scrub
         end
 
         spam_checks = []
