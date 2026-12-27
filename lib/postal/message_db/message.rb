@@ -329,7 +329,13 @@ module Postal
       # Return all attachments for this message
       #
       def attachments
-        mail&.attachments || []
+        return [] if mail.nil?
+
+        # A message without any parts can be an attachment itself. DMARC reports
+        # are often sent like this.
+        return [mail] if mail.parts.empty? && mail.attachment?
+
+        mail.attachments
       end
 
       #

@@ -49,4 +49,38 @@ describe Postal::MessageDB::Message do
       expect(queued_message.batch_key).to eq "outgoing-example.com-p:25"
     end
   end
+
+  describe "#attachments" do
+    it "returns an empty array if there is no raw message" do
+      expect(server.message_db.new_message.attachments).to eq []
+    end
+
+    it "returns an empty array if the message has no attachments" do
+      expect(MessageFactory.incoming(server).attachments).to eq []
+    end
+
+    it "returns the attached parts of a multipart message" do
+      message = MessageFactory.incoming(server) do |_, mail|
+        mail.attachments["example.txt"] = "hello world!"
+      end
+
+      expect(message.attachments.map(&:filename)).to eq ["example.txt"]
+      expect(message.attachments.first.body.to_s).to eq "hello world!"
+    end
+
+    it "returns the message itself if it isn't multipart and only contains an attachment" do
+      message = MessageFactory.incoming(server) do |_, mail|
+        mail.content_type = 'application/zip; name="report.zip"'
+        mail.content_disposition = 'attachment; filename="report.zip"'
+        mail.content_transfer_encoding = "base64"
+        mail.body = Base64.encode64("PK\x03\x04example")
+      end
+
+      expect(message.attachments.size).to eq 1
+      attachment = message.attachments.first
+      expect(attachment.filename).to eq "report.zip"
+      expect(attachment.mime_type).to eq "application/zip"
+      expect(attachment.body.to_s).to eq "PK\x03\x04example"
+    end
+  end
 end
