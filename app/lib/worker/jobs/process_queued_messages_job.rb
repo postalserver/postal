@@ -9,6 +9,7 @@ module Worker
         @locker = Postal.locker_name_with_suffix(SecureRandom.hex(8))
 
         find_ip_addresses
+        find_saturated_throttles
         lock_message_for_processing
         obtain_locked_messages
         process_messages
@@ -39,17 +40,29 @@ module Worker
         !!(ip =~ /\A(127\.|fe80:|::)/)
       end
 
+      # Finds the recipient domain groups whose rate limit window is full, with the IP address
+      # (nil when there is none) for which it is full. Messages to these domains are left in the
+      # queue until the window ends, rather than being picked up again and again.
+      #
+      # @return [Array<Array(Array<String>, Integer)>]
+      def find_saturated_throttles
+        @saturated_throttles = RecipientDomainThrottle.saturated
+      end
+
       # Obtain a queued message from the database for processing
       #
       # @return [void]
       def lock_message_for_processing
         loop do
-          id = QueuedMessage.where(ip_address_id: [nil, @ip_addresses])
-                            .where(locked_by: nil, locked_at: nil)
-                            .where(priority: Postal::Config.worker.minimum_priority..)
-                            .order(priority: :desc, id: :asc)
-                            .ready_with_delayed_retry
-                            .pick(:id)
+          scope = QueuedMessage.where(ip_address_id: [nil, @ip_addresses])
+                               .where(locked_by: nil, locked_at: nil)
+                               .where(priority: Postal::Config.worker.minimum_priority..)
+          @saturated_throttles.each do |domains, ip_address_id|
+            scope = scope.where("domain IS NULL OR domain NOT IN (?) OR NOT (ip_address_id <=> ?)", domains, ip_address_id)
+          end
+          id = scope.order(priority: :desc, id: :asc)
+                    .ready_with_delayed_retry
+                    .pick(:id)
           break if id.nil?
           break if QueuedMessage.where(id: id)
                                 .where(locked_by: nil, locked_at: nil)

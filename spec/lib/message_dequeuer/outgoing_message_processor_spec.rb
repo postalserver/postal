@@ -359,6 +359,128 @@ module MessageDequeuer
       end
     end
 
+    context "when the recipient domain is throttled" do
+      let(:throttles) { [{ name: "example", domains: ["example.com"], limit: 1, period: 60 }] }
+      let(:send_result) { SendResult.new { |r| r.type = "Sent" } }
+      let(:mocked_sender) { double("SMTPSender", send_message: send_result) }
+
+      before do
+        allow(Postal::Config.postal).to receive(:recipient_domain_throttles).and_return(throttles)
+        allow(state).to receive(:sender_for).and_return(mocked_sender)
+      end
+
+      context "when the window has room" do
+        it "sends the message as usual" do
+          processor.process
+          expect(mocked_sender).to have_received(:send_message).with(queued_message.message)
+          expect(message.reload.status).to eq "Sent"
+          expect { queued_message.reload }.to raise_error(ActiveRecord::RecordNotFound)
+        end
+
+        it "takes a place in the window" do
+          expect { processor.process }.to change { RecipientDomainThrottle.find_by(name: "example")&.message_count }.from(nil).to(1)
+        end
+      end
+
+      context "when the window is full" do
+        let(:queued_message) { create(:queued_message, :locked, message: message, attempts: 2, retry_after: 1.minute.ago) }
+
+        before do
+          RecipientDomainThrottle.claim("example.com", nil)
+        end
+
+        it "logs" do
+          processor.process
+          expect(logger).to have_logged(/recipient domain throttle reached/)
+        end
+
+        it "does not send the message" do
+          processor.process
+          expect(state).to_not have_received(:sender_for)
+        end
+
+        it "does not create a delivery" do
+          processor.process
+          expect(message.reload.deliveries).to be_empty
+        end
+
+        it "keeps the queued message, unlocked and otherwise untouched" do
+          retry_after = queued_message.retry_after
+          processor.process
+          queued_message.reload
+          expect(queued_message).to have_attributes(locked_by: nil, locked_at: nil, attempts: 2, retry_after: retry_after)
+        end
+
+        it "does not increment the live stats" do
+          expect { processor.process }.to_not change { server.message_db.live_stats.total(60) } # rubocop:disable Lint/AmbiguousBlockAssociation
+        end
+
+        it "does not take a place in the window" do
+          expect { processor.process }.to_not change { RecipientDomainThrottle.find_by(name: "example").message_count } # rubocop:disable Lint/AmbiguousBlockAssociation
+        end
+
+        context "when the message was queued manually" do
+          let(:queued_message) { create(:queued_message, :locked, message: message, manual: true) }
+
+          it "leaves the message in the queue" do
+            processor.process
+            expect(state).to_not have_received(:sender_for)
+            expect(queued_message.reload).to_not be_locked
+          end
+        end
+      end
+
+      context "when a connection error is already known for the batch" do
+        before do
+          state.send_result = SendResult.new do |r|
+            r.type = "SoftFail"
+            r.retry = true
+            r.connect_error = true
+          end
+        end
+
+        it "does not take a place in the window" do
+          expect(RecipientDomainThrottle).to_not receive(:claim)
+          processor.process
+        end
+      end
+
+      context "when the server is in development mode" do
+        let(:server) { create(:server, mode: "Development") }
+
+        it "does not take a place in the window" do
+          expect(RecipientDomainThrottle).to_not receive(:claim)
+          processor.process
+        end
+      end
+
+      context "when the recipient is on the suppression list" do
+        before do
+          server.message_db.suppression_list.add(:recipient, message.rcpt_to, reason: "testing")
+        end
+
+        it "does not take a place in the window" do
+          expect(RecipientDomainThrottle).to_not receive(:claim)
+          processor.process
+          expect(message.reload.status).to eq "Held"
+        end
+      end
+
+      context "when the message is spam" do
+        let(:server) { create(:server, outbound_spam_threshold: 5.0) }
+
+        before do
+          allow(Postal::MessageInspection).to receive(:scan).and_return(double("Result", spam_score: 6.0, threat: false, threat_message: nil, spam_checks: []))
+        end
+
+        it "does not take a place in the window" do
+          expect(RecipientDomainThrottle).to_not receive(:claim)
+          processor.process
+          expect(message.reload.status).to eq "HardFail"
+        end
+      end
+    end
+
     context "when there are no other impediments" do
       let(:send_result) do
         SendResult.new do |r|
