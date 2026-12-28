@@ -31,6 +31,90 @@ module MessageDequeuer
       end
     end
 
+    context "when the connection to the message database fails while loading the message" do
+      let(:error) { Mysql2::Error::ConnectionError.new("Server has gone away") }
+
+      before do
+        queued_message
+        allow(Postal::MessageDB::Message).to receive(:find_one).and_raise(error)
+        allow(SingleMessageProcessor).to receive(:process)
+      end
+
+      it "unlocks the queued message, schedules a retry and raises the error" do
+        Timecop.freeze(Time.now.change(usec: 0)) do
+          expect { processor.process }.to raise_error(error)
+          expect(queued_message.reload).to have_attributes(locked_by: nil,
+                                                           locked_at: nil,
+                                                           attempts: 1,
+                                                           retry_after: 5.minutes.from_now)
+        end
+        expect(logger).to have_logged(/could not load backend message: Mysql2::Error::ConnectionError: Server has gone away/)
+        expect(logger).to have_logged(/message requeued for trying later/)
+      end
+
+      it "does not process the message" do
+        expect { processor.process }.to raise_error(error)
+        expect(SingleMessageProcessor).to_not have_received(:process)
+      end
+
+      it "is processed by a worker after the retry time once the database is available" do
+        queued_message.unlock
+        job = Worker::Jobs::ProcessQueuedMessagesJob.new(logger: logger)
+        expect { job.call }.to raise_error(error)
+        allow(Postal::MessageDB::Message).to receive(:find_one).and_call_original
+
+        job.call
+        expect(SingleMessageProcessor).to_not have_received(:process)
+
+        Timecop.travel(6.minutes.from_now) { job.call }
+        expect(SingleMessageProcessor).to have_received(:process).once.with(queued_message, any_args)
+      end
+
+      it "does not recreate a queued message which has since been removed" do
+        QueuedMessage.find(queued_message.id).destroy
+        expect { processor.process }.to raise_error(error)
+        expect(QueuedMessage.exists?(queued_message.id)).to be false
+        expect(logger).to have_logged(/not requeueing/)
+        expect(logger).to_not have_logged(/message requeued/)
+      end
+
+      it "does not change a queued message which has since been locked by another worker" do
+        QueuedMessage.find(queued_message.id).update!(locked_by: "worker2")
+        expect { processor.process }.to raise_error(error)
+        expect(queued_message.reload).to have_attributes(locked_by: "worker2",
+                                                         locked_at: be_present,
+                                                         attempts: 0,
+                                                         retry_after: nil)
+        expect(logger).to have_logged(/not requeueing/)
+        expect(logger).to_not have_logged(/message requeued/)
+      end
+
+      it "does not log that the message was requeued if the retry cannot be saved" do
+        allow(QueuedMessage).to receive(:transaction).and_raise(ActiveRecord::ConnectionNotEstablished)
+        expect { processor.process }.to raise_error(ActiveRecord::ConnectionNotEstablished)
+        expect(queued_message.reload).to be_locked
+        expect(logger).to have_logged(/could not load backend message/)
+        expect(logger).to_not have_logged(/message requeued/)
+      end
+    end
+
+    context "when any other error occurs while loading the message" do
+      it "raises the error and leaves the queued message locked" do
+        queued_message
+        allow(Postal::MessageDB::Message).to receive(:find_one).and_raise(Mysql2::Error, "Unknown column")
+        expect { processor.process }.to raise_error(Mysql2::Error, "Unknown column")
+        expect(queued_message.reload).to have_attributes(locked_by: "worker1", attempts: 0, retry_after: nil)
+      end
+    end
+
+    context "when a database connection error is raised after the message has been passed for processing" do
+      it "raises the error and leaves the queued message locked" do
+        allow(SingleMessageProcessor).to receive(:process).and_raise(Mysql2::Error::ConnectionError, "Server has gone away")
+        expect { processor.process }.to raise_error(Mysql2::Error::ConnectionError)
+        expect(queued_message.reload).to have_attributes(locked_by: "worker1", attempts: 0, retry_after: nil)
+      end
+    end
+
     context "when the queued message is not ready for processing" do
       let(:queued_message) { create(:queued_message, :locked, message: message, retry_after: 1.hour.from_now) }
 

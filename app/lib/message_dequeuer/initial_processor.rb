@@ -44,6 +44,24 @@ module MessageDequeuer
       log "unqueue because backend message has been removed."
       remove_from_queue
       stop_processing
+    rescue Mysql2::Error::ConnectionError => e
+      log "could not load backend message: #{e.class}: #{e.message}"
+      retry_later_if_lock_held
+      raise
+    end
+
+    # This must only be used before any message is passed to the SingleMessageProcessor. Beyond that
+    # point the message may have been sent and retrying it could deliver it twice.
+    def retry_later_if_lock_held
+      queued_message = QueuedMessage.transaction do
+        QueuedMessage.lock.find_by(id: @queued_message.id, locked_by: @queued_message.locked_by)&.tap(&:retry_later)
+      end
+
+      if queued_message
+        log "message requeued for trying later, at #{queued_message.retry_after}"
+      else
+        log "not requeueing because message has been removed from the queue or is locked by another worker"
+      end
     end
 
     def check_message_is_ready
