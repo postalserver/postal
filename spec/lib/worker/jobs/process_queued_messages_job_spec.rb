@@ -128,6 +128,63 @@ module Worker
           end
         end
 
+        context "when a recipient domain group has used up its window" do
+          let(:throttles) { [{ name: "orange", domains: ["orange.fr", "wanadoo.fr"], limit: 1, period: 60 }] }
+
+          before do
+            allow(Postal::Config.postal).to receive(:recipient_domain_throttles).and_return(throttles)
+            RecipientDomainThrottle.claim("orange.fr", nil)
+          end
+
+          it "skips the messages for the group and locks the next one" do
+            throttled_message = create(:queued_message, ip_address: nil, domain: "orange.fr")
+            other_message = create(:queued_message, ip_address: nil, domain: "example.com")
+            job.call
+            expect(MessageDequeuer).to have_received(:process).once
+            expect(MessageDequeuer).to have_received(:process).with(other_message, logger: kind_of(Klogger::Logger))
+            expect(throttled_message.reload.locked?).to be false
+          end
+
+          it "skips the messages whatever the case of their domain" do
+            queued_message = create(:queued_message, ip_address: nil, domain: "Orange.FR")
+            job.call
+            expect(MessageDequeuer).to_not have_received(:process)
+            expect(queued_message.reload.locked?).to be false
+          end
+
+          it "skips the messages for any other domain of the group" do
+            queued_message = create(:queued_message, ip_address: nil, domain: "wanadoo.fr")
+            job.call
+            expect(MessageDequeuer).to_not have_received(:process)
+            expect(queued_message.reload.locked?).to be false
+          end
+
+          it "does not skip the messages which have no domain" do
+            queued_message = create(:queued_message, ip_address: nil, domain: nil)
+            job.call
+            expect(MessageDequeuer).to have_received(:process).with(queued_message, logger: kind_of(Klogger::Logger))
+            expect(queued_message.reload.locked?).to be true
+          end
+
+          it "does not skip the messages for the group sent from another IP address" do
+            ip_address = create(:ip_address, ipv4: "10.20.30.40")
+            allow(Socket).to receive(:ip_address_list).and_return([Addrinfo.new(["AF_INET", 1, "localhost.localdomain", "10.20.30.40"])])
+            queued_message = create(:queued_message, ip_address: ip_address, domain: "orange.fr")
+            job.call
+            expect(MessageDequeuer).to have_received(:process).with(queued_message, logger: kind_of(Klogger::Logger))
+            expect(queued_message.reload.locked?).to be true
+          end
+
+          it "locks the messages for the group once the window has ended" do
+            queued_message = create(:queued_message, ip_address: nil, domain: "orange.fr")
+            Timecop.travel(61.seconds.from_now) do
+              job.call
+            end
+            expect(MessageDequeuer).to have_received(:process).with(queued_message, logger: kind_of(Klogger::Logger))
+            expect(queued_message.reload.locked?).to be true
+          end
+        end
+
         context "when the worker has a minimum priority" do
           before do
             allow(Postal::Config.worker).to receive(:minimum_priority).and_return(5)

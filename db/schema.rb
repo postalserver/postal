@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_14_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_28_120000) do
   create_table "additional_route_endpoints", id: :integer, charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
     t.integer "route_id"
     t.string "endpoint_type"
@@ -203,6 +203,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_14_120000) do
     t.index ["message_id"], name: "index_queued_messages_on_message_id"
     t.index ["priority", "id"], name: "index_queued_messages_on_priority_and_id", order: { priority: :desc }
     t.index ["server_id"], name: "index_queued_messages_on_server_id"
+  end
+
+  create_table "recipient_domain_throttles", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
+    t.string "name", limit: 50, null: false
+    t.integer "ip_address_id", default: 0, null: false
+    t.integer "message_count", default: 0, null: false
+    t.datetime "window_started_at", null: false
+    t.index ["name", "ip_address_id"], name: "index_recipient_domain_throttles_on_name_and_ip_address_id", unique: true
   end
 
   create_table "routes", id: :integer, charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|

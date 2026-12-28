@@ -109,6 +109,31 @@ module Postal
         description "When enabled queued messages will be de-queued in batches based on their destination"
         default true
       end
+
+      string :recipient_domain_throttles do
+        array
+        description "An array of outgoing rate limits for groups of recipient domains, in the format " \
+                    "name:domain[+domain...]:limit/period where period is in seconds. For example " \
+                    "orange:orange.fr+wanadoo.fr:60/60 delivers at most 60 messages per 60 seconds to " \
+                    "these domains from each sending IP address (messages sent without an IP pool share one " \
+                    "counter). Messages over the limit stay in the " \
+                    "queue until the window ends. Names must be unique: a later rule with the same " \
+                    "name is ignored."
+        transform do |value|
+          match = /\A([a-z0-9_-]{1,50}):([^:\s]+):(\d+)\/(\d+)\z/.match(value.to_s)
+          domains = match ? match[2].downcase.split("+", -1) : []
+          limit = match ? match[3].to_i : 0
+          period = match ? match[4].to_i : 0
+
+          if match.nil? || domains.any?(&:empty?) || limit < 1 || period < 1
+            raise Konfig::Error, "postal.recipient_domain_throttles entries must be in the format " \
+                                 "name:domain[+domain...]:limit/period with a limit and period of at least 1 " \
+                                 "(got #{value.inspect})"
+          end
+
+          { name: match[1], domains: domains, limit: limit, period: period }
+        end
+      end
     end
 
     group :web_server do

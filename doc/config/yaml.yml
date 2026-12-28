@@ -35,6 +35,8 @@ postal:
   queued_message_lock_stale_days: 1
   # When enabled queued messages will be de-queued in batches based on their destination
   batch_queued_messages: true
+  # An array of outgoing rate limits for groups of recipient domains, in the format name:domain[+domain...]:limit/period where period is in seconds. For example orange:orange.fr+wanadoo.fr:60/60 delivers at most 60 messages per 60 seconds to these domains from each sending IP address (messages sent without an IP pool share one counter). Messages over the limit stay in the queue until the window ends. Names must be unique: a later rule with the same name is ignored.
+  recipient_domain_throttles: []
 
 web_server:
   # The default port the web server should listen on unless overriden by the PORT environment variable

@@ -15,6 +15,7 @@ module MessageDequeuer
         fail_if_spam
         add_outgoing_headers
         check_send_limits
+        throttle_by_recipient_domain
         increment_live_stats
         hold_if_server_development_mode
         send_message_to_sender
@@ -129,6 +130,21 @@ module MessageDequeuer
       else
         queued_message.server.update_columns(send_limit_approaching_at: nil, send_limit_exceeded_at: nil)
       end
+    end
+
+    # Take a place in the window of the recipient domain group, if any. This sits before the live stats are
+    # incremented so that a refused message does not count towards the server's send limit. A refused
+    # message is only unlocked: it is not retried, so that it is picked up again as soon as the window ends.
+    def throttle_by_recipient_domain
+      # A known connection error means no SMTP attempt will be made, so there is nothing to consume
+      return if @state.send_result
+      # The message is going to be held just after this step
+      return if !queued_message.manual? && queued_message.server.mode == "Development"
+      return if RecipientDomainThrottle.claim(queued_message.domain, queued_message.ip_address_id)
+
+      log "recipient domain throttle reached, leaving message in queue"
+      queued_message.unlock
+      stop_processing
     end
 
     def send_message_to_sender

@@ -87,6 +87,51 @@ module MessageDequeuer
       end
     end
 
+    context "when outgoing messages to a throttled recipient domain are batched" do
+      let(:domain) { create(:domain, server: server) }
+      let(:credential) { create(:credential, server: server) }
+      let(:send_result) { SendResult.new { |r| r.type = "Sent" } }
+      let(:mocked_sender) { double("SMTPSender", send_message: send_result) }
+      let(:message) { MessageFactory.outgoing(server, domain: domain, credential: credential) }
+      let(:other_queued_messages) do
+        Array.new(3) do
+          create(:queued_message, message: MessageFactory.outgoing(server, domain: domain, credential: credential))
+        end
+      end
+
+      before do
+        allow(Postal::Config.postal).to receive(:recipient_domain_throttles)
+          .and_return([{ name: "example", domains: ["example.com"], limit: 2, period: 60 }])
+        allow(processor.state).to receive(:sender_for).and_return(mocked_sender)
+        other_queued_messages
+      end
+
+      it "sends as many messages as the window allows" do
+        processor.process
+        expect(mocked_sender).to have_received(:send_message).twice
+      end
+
+      it "removes the messages which were sent from the queue" do
+        all_ids = [queued_message.id, *other_queued_messages.map(&:id)]
+        expect { processor.process }.to change { QueuedMessage.where(id: all_ids).count }.from(4).to(2)
+      end
+
+      it "leaves the other messages in the queue, unlocked and untouched" do
+        processor.process
+        remaining = QueuedMessage.where(id: other_queued_messages.map(&:id))
+        expect(remaining.size).to eq 2
+        remaining.each do |remaining_message|
+          expect(remaining_message).to have_attributes(locked_by: nil, locked_at: nil, attempts: 0, retry_after: nil)
+          expect(remaining_message.message.deliveries).to be_empty
+        end
+      end
+
+      it "uses up the window" do
+        processor.process
+        expect(RecipientDomainThrottle.find_by(name: "example").message_count).to eq 2
+      end
+    end
+
     context "when an error occurs while finding batchable messages" do
       before do
         allow(queued_message).to receive(:batchable_messages) { 1 / 0 }
