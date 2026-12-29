@@ -59,10 +59,10 @@ module Postal
       end
 
       #
-      # Drop a table
+      # Drop a table. Another worker may have dropped it already.
       #
       def drop_table(table_name)
-        @database.query("DROP TABLE `#{@database.database_name}`.`#{table_name}`")
+        @database.query("DROP TABLE IF EXISTS `#{@database.database_name}`.`#{table_name}`")
       end
 
       #
