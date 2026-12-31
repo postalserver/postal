@@ -262,7 +262,7 @@ GEM
     prism (1.9.0)
     prometheus-client (4.2.2)
     public_suffix (7.0.5)
-    puma (7.0.4)
+    puma (7.2.3)
       nio4r (~> 2.0)
     racc (1.8.1)
     rack (3.2.8)
